@@ -116,6 +116,19 @@ function initialize(get, suffix = keySuffix) {
 }
 
 (async () => {
+  const defaults = page();
+  await defaults.documentEvents.DOMContentLoaded();
+  assert.equal(defaults.get('#quick-tests').children.length, 3, 'A fresh browser must show three Android links without importing a HAR');
+  let defaultSend;
+  defaults.context.Treasure = class {
+    ready(callback) { callback(); }
+    addRecord(table, event, success) { defaultSend = { table, event }; success(); }
+  };
+  initialize(defaults.get);
+  defaults.get('#quick-tests').children[0].listeners.click({ preventDefault() {} });
+  const capturedDefault = vm.runInContext('defaultAndroidRequests[0]', defaults.context);
+  assert.deepEqual(JSON.parse(JSON.stringify(defaultSend)), { table: capturedDefault.table, event: JSON.parse(capturedDefault.body).events[0] }, 'The default link replays its captured event through the SDK');
+
   const { get, context } = page();
   await load(get);
   assert.equal(get('#request-select').selectedIndex, 1, 'Default to the first blocked request for reproduction');

@@ -75,7 +75,7 @@
 
     <section>
       <h2>3. Quick Android tests</h2>
-      <p class="meta">The first three 403 POSTs from the loaded HAR appear here. Loading another HAR replaces these links. Each link replays its captured event through the SDK and creates another record in AP03. HTTP status may be hidden by CORS or unsupported by the browser.</p>
+      <p class="meta">Three default links replay 403 payloads from ols_android.har without importing a file. Loading another HAR replaces the links with its first three 403 POSTs. Each send creates another record in AP03. HTTP status may be hidden by CORS or unsupported by the browser.</p>
       <div id="quick-tests"></div>
       <pre id="quick-result" aria-live="polite" style="white-space: pre-wrap; overflow-wrap: anywhere"></pre>
     </section>
@@ -92,6 +92,7 @@
   </main>
 
   <script>
+    const defaultAndroidRequests = [{"index": 16, "table": "click_events", "status": 403, "body": "{\"events\":[{\"td_global_id\":\"td_global_id\",\"sbid\":\"\",\"td_custom11\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_ssc_id\":\"01M5EVHN1MEZR6MHTJBTFXSVYC\",\"td_version\":\"3.1.4\",\"td_client_id\":\"3cc68818-73da-437a-b3cb-c64fbfb5c5d3\",\"td_charset\":\"utf-8\",\"td_language\":\"en-us\",\"td_color\":\"24-bit\",\"td_screen\":\"427x952\",\"td_viewport\":\"427x952\",\"td_title\":\"\u6a5f\u7a2e\u306e\u9078\u629e | \u30bd\u30d5\u30c8\u30d0\u30f3\u30af\",\"td_description\":\"\u30bd\u30d5\u30c8\u30d0\u30f3\u30af\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"td_url\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_user_agent\":\"Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36;JSSDK/3.1.4\",\"td_platform\":\"Win32\",\"td_host\":\"online-shop.mb.softbank.jp\",\"td_path\":\"/sbols/ModelSelectPage\",\"td_referrer\":\"https://m.online-shop.mb.softbank.jp/\",\"action\":\"Imp_Default\",\"category\":\"[OLS]_\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"label\":\"new_direct_ModelSelectPage_\u30c1\u30e3\u30c3\u30c8_AB_b\",\"td_custom12\":\"ContractTypePage\",\"td_custom13\":\"/ContractTypePage.html\",\"td_custom23\":\"466c59e7-9ac8-4f62-b218-70d06a69f8b6\",\"td_custom27\":\"buttonWhite default\",\"td_custom28\":\"\",\"td_custom29\":\"\",\"td_custom30\":\"\",\"td_custom31\":false,\"td_custom32\":\"\u304a\u30b9\u30b9\u30e1\u975e\u8868\u793a\u3067\u6b21\u3078\",\"td_custom33\":true,\"td_custom34\":true,\"td_custom65\":\"null\",\"td_custom66\":\"null\",\"td_custom67\":\"null\"}]}"}, {"index": 18, "table": "d_rawdata_all_1", "status": 403, "body": "{\"events\":[{\"td_global_id\":\"td_global_id\",\"sbid\":\"\",\"td_custom11\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_url\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_ssc_id\":\"01M5EVHN1MEZR6MHTJBTFXSVYC\",\"td_version\":\"3.1.4\",\"td_client_id\":\"3cc68818-73da-437a-b3cb-c64fbfb5c5d3\",\"td_charset\":\"utf-8\",\"td_language\":\"en-us\",\"td_color\":\"24-bit\",\"td_screen\":\"427x952\",\"td_viewport\":\"427x952\",\"td_title\":\"\u6a5f\u7a2e\u306e\u9078\u629e | \u30bd\u30d5\u30c8\u30d0\u30f3\u30af\",\"td_description\":\"\u30bd\u30d5\u30c8\u30d0\u30f3\u30af\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"td_user_agent\":\"Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36;JSSDK/3.1.4\",\"td_platform\":\"Win32\",\"td_host\":\"online-shop.mb.softbank.jp\",\"td_path\":\"/sbols/ModelSelectPage\",\"td_referrer\":\"https://m.online-shop.mb.softbank.jp/\",\"td_hit_count\":126,\"td_custom12\":\"new_direct_ModelSelectPage\",\"td_custom13\":\"/new_direct_ModelSelectPage.html\",\"td_custom23\":\"466c59e7-9ac8-4f62-b218-70d06a69f8b6\"}]}"}, {"index": 19, "table": "click_events", "status": 403, "body": "{\"events\":[{\"td_global_id\":\"td_global_id\",\"sbid\":\"\",\"td_custom11\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_ssc_id\":\"01M5EVHN1MEZR6MHTJBTFXSVYC\",\"td_version\":\"3.1.4\",\"td_client_id\":\"3cc68818-73da-437a-b3cb-c64fbfb5c5d3\",\"td_charset\":\"utf-8\",\"td_language\":\"en-us\",\"td_color\":\"24-bit\",\"td_screen\":\"427x952\",\"td_viewport\":\"427x952\",\"td_title\":\"\u6a5f\u7a2e\u306e\u9078\u629e | \u30bd\u30d5\u30c8\u30d0\u30f3\u30af\",\"td_description\":\"\u30bd\u30d5\u30c8\u30d0\u30f3\u30af\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"td_url\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_user_agent\":\"Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36;JSSDK/3.1.4\",\"td_platform\":\"Win32\",\"td_host\":\"online-shop.mb.softbank.jp\",\"td_path\":\"/sbols/ModelSelectPage\",\"td_referrer\":\"https://m.online-shop.mb.softbank.jp/\",\"action\":\"Imp_Default\",\"category\":\"[OLS]_\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"label\":\"new_direct_ModelSelectPage_\u4e8b\u52d9\u624bAB_A\",\"td_custom12\":\"new_direct_ModelSelectPage\",\"td_custom13\":\"/new_direct_ModelSelectPage.html\",\"td_custom23\":\"466c59e7-9ac8-4f62-b218-70d06a69f8b6\",\"td_custom27\":\"buttonWhite default\",\"td_custom28\":\"\",\"td_custom29\":\"\",\"td_custom30\":\"\",\"td_custom31\":false,\"td_custom32\":\"\u304a\u30b9\u30b9\u30e1\u975e\u8868\u793a\u3067\u6b21\u3078\",\"td_custom33\":true,\"td_custom34\":true,\"td_custom65\":\"null\",\"td_custom66\":\"null\",\"td_custom67\":\"null\"}]}"}];
     const allowedHost = 'ap03.records.in.treasuredata.com';
     const fileInput = document.querySelector('#har-file');
     const clearHarButton = document.querySelector('#clear-har');
@@ -270,10 +271,10 @@
       });
     }
 
-    function renderQuickTests() {
+    function renderQuickTests(source = requests) {
       quickTests.replaceChildren();
       quickButtons.length = 0;
-      requests.filter(request => request.status === 403).slice(0, 3).forEach((preset, index) => {
+      source.filter(request => request.status === 403).slice(0, 3).forEach((preset, index) => {
         const button = document.createElement('a');
         button.href = '#quick-result';
         button.setAttribute('role', 'button');
@@ -413,7 +414,7 @@
       }
     }
 
-    renderQuickTests();
+    renderQuickTests(defaultAndroidRequests);
     sendButton.addEventListener('click', () => {
       if (!sendButton.disabled) sendRecord(bodyInput.value, requests[requestSelect.selectedIndex].table, result);
     });
