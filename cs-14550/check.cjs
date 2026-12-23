@@ -101,7 +101,7 @@ const entry = (status, event = record, table = 'click_events') => ({
   },
   response: { status }
 });
-const har = { log: { entries: [entry(200, { action: 'other' }), entry(403), entry(403, record, 'd_rawdata_all_1'), entry(403, { action: 'third' })] } };
+const har = { log: { entries: [entry(200, { action: 'other' }), entry(403), entry(403, record, 'd_rawdata_all_1'), entry(403, { action: 'third' }), entry(403, { action: 'fourth' })] } };
 async function load(get, data = har) {
   get('#har-file').files = [{ name: 'synthetic.har', text: async () => JSON.stringify(data) }];
   await get('#har-file').listeners.change();
@@ -119,15 +119,20 @@ function initialize(get, suffix = keySuffix) {
   const defaults = page();
   await defaults.documentEvents.DOMContentLoaded();
   assert.equal(defaults.get('#quick-tests').children.length, 3, 'A fresh browser must show three Android links without importing a HAR');
+  assert.deepEqual(JSON.parse(JSON.stringify(vm.runInContext('defaultAndroidRequests.map(request => request.table)', defaults.context))), ['click_events', 'click_events', 'click_events']);
   let defaultSend;
+  let defaultConfig;
   defaults.context.Treasure = class {
+    constructor(config) { defaultConfig = config; }
     ready(callback) { callback(); }
     addRecord(table, event, success) { defaultSend = { table, event }; success(); }
   };
   initialize(defaults.get);
+  assert.equal(defaultConfig.database, 'kd_test_db', 'Send to the selected schema');
   defaults.get('#quick-tests').children[0].listeners.click({ preventDefault() {} });
   const capturedDefault = vm.runInContext('defaultAndroidRequests[0]', defaults.context);
-  assert.deepEqual(JSON.parse(JSON.stringify(defaultSend)), { table: capturedDefault.table, event: JSON.parse(capturedDefault.body).events[0] }, 'The default link replays its captured event through the SDK');
+  assert.equal(capturedDefault.table, 'click_events');
+  assert.deepEqual(JSON.parse(JSON.stringify(defaultSend)), { table: 'click_events', event: JSON.parse(capturedDefault.body).events[0] }, 'Send the default event to click_events');
 
   const { get, context } = page();
   await load(get);
@@ -137,7 +142,9 @@ function initialize(get, suffix = keySuffix) {
   assert.equal(get('#send').disabled, true, 'Import must not enable sending before SDK initialization');
   let ready;
   let sent;
+  let importedSdkConfig;
   context.Treasure = class {
+    constructor(config) { importedSdkConfig = config; }
     ready(callback) { ready = callback; }
     addRecord(table, event, success) { sent = { table, event }; success(); }
   };
@@ -146,11 +153,12 @@ function initialize(get, suffix = keySuffix) {
   get('#request-select').listeners.change();
   assert.equal(get('#send').disabled, true, 'Changing selection must not bypass readiness');
   ready();
+  assert.equal(importedSdkConfig.database, 'kd_test_db', 'Imported HAR events are sent to kd_test_db');
   assert.equal(get('#send').disabled, false);
   assert.equal(get('#quick-tests').children[1]['aria-disabled'], 'false');
   assert.match(get('#sdk-status').textContent, /Write key saved/);
   get('#quick-tests').children[1].listeners.click({ preventDefault() {} });
-  assert.deepEqual(JSON.parse(JSON.stringify(sent)), { table: 'd_rawdata_all_1', event: record }, 'Replay the loaded HAR table and event through the SDK');
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), { table: 'click_events', event: { action: 'third' } }, 'Replay click_events and ignore other HAR tables');
   sent = undefined;
   get('#send').listeners.click();
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), { table: 'click_events', event: record }, 'Preserve captured fields when calling the SDK');
@@ -192,7 +200,7 @@ function initialize(get, suffix = keySuffix) {
   await refreshed.documentEvents.DOMContentLoaded();
   assert.equal(refreshed.get('#write-key').value, keySuffix);
   assert.equal(restoredKey, fullWriteKey, 'Refresh should initialize the SDK with the saved key');
-  assert.equal(refreshed.get('#request-select').children.length, 4, 'Refresh should restore the HAR requests');
+  assert.equal(refreshed.get('#request-select').children.length, 4, 'Only click_events requests are loaded from the HAR');
   assert.equal(refreshed.get('#request-body').value, JSON.stringify({ events: [record] }), 'Refresh should restore the selected event');
   assert.equal(refreshed.get('#send').disabled, true, 'Restored key must still wait for SDK readiness');
   restoredReady();
@@ -222,9 +230,9 @@ function initialize(get, suffix = keySuffix) {
   const replacing = page();
   await load(replacing.get);
   assert.equal(replacing.get('#quick-tests').children.length, 3);
-  await load(replacing.get, { log: { entries: [entry(403, { action: 'replacement' }, 'new_events')] } });
+  await load(replacing.get, { log: { entries: [entry(403, { action: 'replacement' })] } });
   assert.equal(replacing.get('#quick-tests').children.length, 1, 'Loading a new HAR replaces links from the previous file');
-  assert.match(replacing.get('#quick-tests').children[0].textContent, /new_events/);
+  assert.match(replacing.get('#quick-tests').children[0].textContent, /click_events/);
 
   const sessionStorage = new Map([['cs-14550-write-key', fullWriteKey]]);
   const resetHar = new Map([['loaded', { name: 'synthetic.har', text: JSON.stringify(har) }]]);

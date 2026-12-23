@@ -75,7 +75,7 @@
 
     <section>
       <h2>3. Quick Android tests</h2>
-      <p class="meta">Three default links replay 403 payloads from ols_android.har without importing a file. Loading another HAR replaces the links with its first three 403 POSTs. Each send creates another record in AP03. HTTP status may be hidden by CORS or unsupported by the browser.</p>
+      <p class="meta">Three default links replay 403 <code>click_events</code> payloads from ols_android.har without importing a file. Loading another HAR replaces the links with its first three 403 <code>click_events</code> POSTs. Each send creates another record in <code>kd_test_db.click_events</code>. HTTP status may be hidden by CORS or unsupported by the browser.</p>
       <div id="quick-tests"></div>
       <pre id="quick-result" aria-live="polite" style="white-space: pre-wrap; overflow-wrap: anywhere"></pre>
     </section>
@@ -92,8 +92,9 @@
   </main>
 
   <script>
-    const defaultAndroidRequests = [{"index": 16, "table": "click_events", "status": 403, "body": "{\"events\":[{\"td_global_id\":\"td_global_id\",\"sbid\":\"\",\"td_custom11\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_ssc_id\":\"01M5EVHN1MEZR6MHTJBTFXSVYC\",\"td_version\":\"3.1.4\",\"td_client_id\":\"3cc68818-73da-437a-b3cb-c64fbfb5c5d3\",\"td_charset\":\"utf-8\",\"td_language\":\"en-us\",\"td_color\":\"24-bit\",\"td_screen\":\"427x952\",\"td_viewport\":\"427x952\",\"td_title\":\"\u6a5f\u7a2e\u306e\u9078\u629e | \u30bd\u30d5\u30c8\u30d0\u30f3\u30af\",\"td_description\":\"\u30bd\u30d5\u30c8\u30d0\u30f3\u30af\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"td_url\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_user_agent\":\"Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36;JSSDK/3.1.4\",\"td_platform\":\"Win32\",\"td_host\":\"online-shop.mb.softbank.jp\",\"td_path\":\"/sbols/ModelSelectPage\",\"td_referrer\":\"https://m.online-shop.mb.softbank.jp/\",\"action\":\"Imp_Default\",\"category\":\"[OLS]_\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"label\":\"new_direct_ModelSelectPage_\u30c1\u30e3\u30c3\u30c8_AB_b\",\"td_custom12\":\"ContractTypePage\",\"td_custom13\":\"/ContractTypePage.html\",\"td_custom23\":\"466c59e7-9ac8-4f62-b218-70d06a69f8b6\",\"td_custom27\":\"buttonWhite default\",\"td_custom28\":\"\",\"td_custom29\":\"\",\"td_custom30\":\"\",\"td_custom31\":false,\"td_custom32\":\"\u304a\u30b9\u30b9\u30e1\u975e\u8868\u793a\u3067\u6b21\u3078\",\"td_custom33\":true,\"td_custom34\":true,\"td_custom65\":\"null\",\"td_custom66\":\"null\",\"td_custom67\":\"null\"}]}"}, {"index": 18, "table": "d_rawdata_all_1", "status": 403, "body": "{\"events\":[{\"td_global_id\":\"td_global_id\",\"sbid\":\"\",\"td_custom11\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_url\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_ssc_id\":\"01M5EVHN1MEZR6MHTJBTFXSVYC\",\"td_version\":\"3.1.4\",\"td_client_id\":\"3cc68818-73da-437a-b3cb-c64fbfb5c5d3\",\"td_charset\":\"utf-8\",\"td_language\":\"en-us\",\"td_color\":\"24-bit\",\"td_screen\":\"427x952\",\"td_viewport\":\"427x952\",\"td_title\":\"\u6a5f\u7a2e\u306e\u9078\u629e | \u30bd\u30d5\u30c8\u30d0\u30f3\u30af\",\"td_description\":\"\u30bd\u30d5\u30c8\u30d0\u30f3\u30af\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"td_user_agent\":\"Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36;JSSDK/3.1.4\",\"td_platform\":\"Win32\",\"td_host\":\"online-shop.mb.softbank.jp\",\"td_path\":\"/sbols/ModelSelectPage\",\"td_referrer\":\"https://m.online-shop.mb.softbank.jp/\",\"td_hit_count\":126,\"td_custom12\":\"new_direct_ModelSelectPage\",\"td_custom13\":\"/new_direct_ModelSelectPage.html\",\"td_custom23\":\"466c59e7-9ac8-4f62-b218-70d06a69f8b6\"}]}"}, {"index": 19, "table": "click_events", "status": 403, "body": "{\"events\":[{\"td_global_id\":\"td_global_id\",\"sbid\":\"\",\"td_custom11\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_ssc_id\":\"01M5EVHN1MEZR6MHTJBTFXSVYC\",\"td_version\":\"3.1.4\",\"td_client_id\":\"3cc68818-73da-437a-b3cb-c64fbfb5c5d3\",\"td_charset\":\"utf-8\",\"td_language\":\"en-us\",\"td_color\":\"24-bit\",\"td_screen\":\"427x952\",\"td_viewport\":\"427x952\",\"td_title\":\"\u6a5f\u7a2e\u306e\u9078\u629e | \u30bd\u30d5\u30c8\u30d0\u30f3\u30af\",\"td_description\":\"\u30bd\u30d5\u30c8\u30d0\u30f3\u30af\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"td_url\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_user_agent\":\"Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36;JSSDK/3.1.4\",\"td_platform\":\"Win32\",\"td_host\":\"online-shop.mb.softbank.jp\",\"td_path\":\"/sbols/ModelSelectPage\",\"td_referrer\":\"https://m.online-shop.mb.softbank.jp/\",\"action\":\"Imp_Default\",\"category\":\"[OLS]_\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"label\":\"new_direct_ModelSelectPage_\u4e8b\u52d9\u624bAB_A\",\"td_custom12\":\"new_direct_ModelSelectPage\",\"td_custom13\":\"/new_direct_ModelSelectPage.html\",\"td_custom23\":\"466c59e7-9ac8-4f62-b218-70d06a69f8b6\",\"td_custom27\":\"buttonWhite default\",\"td_custom28\":\"\",\"td_custom29\":\"\",\"td_custom30\":\"\",\"td_custom31\":false,\"td_custom32\":\"\u304a\u30b9\u30b9\u30e1\u975e\u8868\u793a\u3067\u6b21\u3078\",\"td_custom33\":true,\"td_custom34\":true,\"td_custom65\":\"null\",\"td_custom66\":\"null\",\"td_custom67\":\"null\"}]}"}];
+    const defaultAndroidRequests = [{"index": 16, "table": "click_events", "status": 403, "body": "{\"events\":[{\"td_global_id\":\"td_global_id\",\"sbid\":\"\",\"td_custom11\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_ssc_id\":\"01M5EVHN1MEZR6MHTJBTFXSVYC\",\"td_version\":\"3.1.4\",\"td_client_id\":\"3cc68818-73da-437a-b3cb-c64fbfb5c5d3\",\"td_charset\":\"utf-8\",\"td_language\":\"en-us\",\"td_color\":\"24-bit\",\"td_screen\":\"427x952\",\"td_viewport\":\"427x952\",\"td_title\":\"\u6a5f\u7a2e\u306e\u9078\u629e | \u30bd\u30d5\u30c8\u30d0\u30f3\u30af\",\"td_description\":\"\u30bd\u30d5\u30c8\u30d0\u30f3\u30af\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"td_url\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_user_agent\":\"Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36;JSSDK/3.1.4\",\"td_platform\":\"Win32\",\"td_host\":\"online-shop.mb.softbank.jp\",\"td_path\":\"/sbols/ModelSelectPage\",\"td_referrer\":\"https://m.online-shop.mb.softbank.jp/\",\"action\":\"Imp_Default\",\"category\":\"[OLS]_\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"label\":\"new_direct_ModelSelectPage_\u30c1\u30e3\u30c3\u30c8_AB_b\",\"td_custom12\":\"ContractTypePage\",\"td_custom13\":\"/ContractTypePage.html\",\"td_custom23\":\"466c59e7-9ac8-4f62-b218-70d06a69f8b6\",\"td_custom27\":\"buttonWhite default\",\"td_custom28\":\"\",\"td_custom29\":\"\",\"td_custom30\":\"\",\"td_custom31\":false,\"td_custom32\":\"\u304a\u30b9\u30b9\u30e1\u975e\u8868\u793a\u3067\u6b21\u3078\",\"td_custom33\":true,\"td_custom34\":true,\"td_custom65\":\"null\",\"td_custom66\":\"null\",\"td_custom67\":\"null\"}]}"}, {"index": 19, "table": "click_events", "status": 403, "body": "{\"events\":[{\"td_global_id\":\"td_global_id\",\"sbid\":\"\",\"td_custom11\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_ssc_id\":\"01M5EVHN1MEZR6MHTJBTFXSVYC\",\"td_version\":\"3.1.4\",\"td_client_id\":\"3cc68818-73da-437a-b3cb-c64fbfb5c5d3\",\"td_charset\":\"utf-8\",\"td_language\":\"en-us\",\"td_color\":\"24-bit\",\"td_screen\":\"427x952\",\"td_viewport\":\"427x952\",\"td_title\":\"\u6a5f\u7a2e\u306e\u9078\u629e | \u30bd\u30d5\u30c8\u30d0\u30f3\u30af\",\"td_description\":\"\u30bd\u30d5\u30c8\u30d0\u30f3\u30af\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"td_url\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_user_agent\":\"Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36;JSSDK/3.1.4\",\"td_platform\":\"Win32\",\"td_host\":\"online-shop.mb.softbank.jp\",\"td_path\":\"/sbols/ModelSelectPage\",\"td_referrer\":\"https://m.online-shop.mb.softbank.jp/\",\"action\":\"Imp_Default\",\"category\":\"[OLS]_\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"label\":\"new_direct_ModelSelectPage_\u4e8b\u52d9\u624bAB_A\",\"td_custom12\":\"new_direct_ModelSelectPage\",\"td_custom13\":\"/new_direct_ModelSelectPage.html\",\"td_custom23\":\"466c59e7-9ac8-4f62-b218-70d06a69f8b6\",\"td_custom27\":\"buttonWhite default\",\"td_custom28\":\"\",\"td_custom29\":\"\",\"td_custom30\":\"\",\"td_custom31\":false,\"td_custom32\":\"\u304a\u30b9\u30b9\u30e1\u975e\u8868\u793a\u3067\u6b21\u3078\",\"td_custom33\":true,\"td_custom34\":true,\"td_custom65\":\"null\",\"td_custom66\":\"null\",\"td_custom67\":\"null\"}]}"}, {"index": 22, "table": "click_events", "status": 403, "body": "{\"events\":[{\"td_global_id\":\"td_global_id\",\"sbid\":\"\",\"td_custom11\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_ssc_id\":\"01M5EVHN1MEZR6MHTJBTFXSVYC\",\"td_version\":\"3.1.4\",\"td_client_id\":\"3cc68818-73da-437a-b3cb-c64fbfb5c5d3\",\"td_charset\":\"utf-8\",\"td_language\":\"en-us\",\"td_color\":\"24-bit\",\"td_screen\":\"427x952\",\"td_viewport\":\"427x952\",\"td_title\":\"\u6a5f\u7a2e\u306e\u9078\u629e | \u30bd\u30d5\u30c8\u30d0\u30f3\u30af\",\"td_description\":\"\u30bd\u30d5\u30c8\u30d0\u30f3\u30af\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"td_url\":\"https://online-shop.mb.softbank.jp/sbols/ModelSelectPage\",\"td_user_agent\":\"Mozilla/5.0 (Linux; Android 14; Pixel 9 Pro) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Mobile Safari/537.36;JSSDK/3.1.4\",\"td_platform\":\"Win32\",\"td_host\":\"online-shop.mb.softbank.jp\",\"td_path\":\"/sbols/ModelSelectPage\",\"td_referrer\":\"https://m.online-shop.mb.softbank.jp/\",\"action\":\"Imp_default\",\"category\":\"[OLS]_\u30aa\u30f3\u30e9\u30a4\u30f3\u30b7\u30e7\u30c3\u30d7\",\"label\":\"new_direct_ModelSelectPage_\u3042\u3093\u3057\u3093_AB_a\",\"td_custom12\":\"new_direct_ModelSelectPage\",\"td_custom13\":\"/new_direct_ModelSelectPage.html\",\"td_custom23\":\"466c59e7-9ac8-4f62-b218-70d06a69f8b6\",\"td_custom27\":\"buttonWhite default\",\"td_custom28\":\"\",\"td_custom29\":\"\",\"td_custom30\":\"\",\"td_custom31\":false,\"td_custom32\":\"\u304a\u30b9\u30b9\u30e1\u975e\u8868\u793a\u3067\u6b21\u3078\",\"td_custom33\":true,\"td_custom34\":true,\"td_custom65\":\"null\",\"td_custom66\":\"null\",\"td_custom67\":\"null\"}]}"}];
     const allowedHost = 'ap03.records.in.treasuredata.com';
+    const targetDatabase = 'kd_test_db';
     const fileInput = document.querySelector('#har-file');
     const clearHarButton = document.querySelector('#clear-har');
     const requestSelect = document.querySelector('#request-select');
@@ -145,7 +146,7 @@
         return;
       }
       try {
-        td = new Treasure({ database: 'd0_tdtag', writeKey, host: allowedHost, startInSignedMode: true, storage: { name: 'cs-14550-td' } });
+        td = new Treasure({ database: targetDatabase, writeKey, host: allowedHost, startInSignedMode: true, storage: { name: 'cs-14550-td' } });
         writeKeyInput.disabled = true;
         trackerForm.querySelector('button').disabled = true;
         sdkStatus.textContent = 'Waiting for the SDK to be ready…';
@@ -274,7 +275,7 @@
     function renderQuickTests(source = requests) {
       quickTests.replaceChildren();
       quickButtons.length = 0;
-      source.filter(request => request.status === 403).slice(0, 3).forEach((preset, index) => {
+      source.filter(request => request.status === 403 && request.table === 'click_events').slice(0, 3).forEach((preset, index) => {
         const button = document.createElement('a');
         button.href = '#quick-result';
         button.setAttribute('role', 'button');
@@ -299,9 +300,8 @@
           if (request?.method !== 'POST' || typeof request.url !== 'string' || typeof request.postData?.text !== 'string') return [];
           try {
             const target = new URL(request.url);
-            const match = target.pathname.match(/^\/d0_tdtag\/([a-z0-9_]{3,255})$/);
-            if (target.protocol !== 'https:' || target.host !== allowedHost || !match) return [];
-            return [{ index, table: match[1], body: request.postData.text, status: entry.response?.status }];
+            if (target.protocol !== 'https:' || target.host !== allowedHost || target.pathname !== '/d0_tdtag/click_events') return [];
+            return [{ index, table: 'click_events', body: request.postData.text, status: entry.response?.status }];
           } catch { return []; }
         });
         renderQuickTests();
@@ -315,11 +315,11 @@
         requestSelect.disabled = requests.length === 0;
         sendButton.disabled = !sdkReady || requests.length === 0;
         if (!requests.length) {
-          requestSelect.add(new Option('No matching AP03 POSTs found', ''));
-          summary.textContent = 'No matching HTTPS AP03 POSTs with bodies were found in this HAR.';
+          requestSelect.add(new Option('No matching AP03 click_events POSTs found', ''));
+          summary.textContent = 'No matching HTTPS AP03 click_events POSTs with bodies were found in this HAR.';
           bodyInput.value = '';
         } else {
-          summary.textContent = `${requests.length} matching POST requests · ${name}`;
+          summary.textContent = `${requests.length} matching d0_tdtag/click_events POSTs · ${name}; replay targets kd_test_db.click_events`;
           requestSelect.selectedIndex = Math.max(0, requests.findIndex(request => request.status === 403));
           selectRequest();
         }
@@ -386,7 +386,7 @@
           statusObserver = new PerformanceObserver(list => {
             for (const entry of list.getEntries()) {
               const url = new URL(entry.name);
-              if (entry.startTime >= started && url.origin === `https://${allowedHost}` && url.pathname === `/d0_tdtag/${table}` && ['fetch', 'xmlhttprequest'].includes(entry.initiatorType)) {
+              if (entry.startTime >= started && url.origin === `https://${allowedHost}` && url.pathname === `/${targetDatabase}/${table}` && ['fetch', 'xmlhttprequest'].includes(entry.initiatorType)) {
                 if (entry.responseStatus) httpStatus = String(entry.responseStatus);
                 if (outcome) showResult();
               }
