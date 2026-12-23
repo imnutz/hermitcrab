@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CS-14550 · Ingestion request lab</title>
+  <style>
+    :root { color-scheme: light; font: 16px/1.5 system-ui, sans-serif; color: #17202c; background: #f3f5f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { width: min(860px, calc(100% - 32px)); margin: 48px auto; }
+    h1 { margin: 0 0 8px; font-size: clamp(1.7rem, 5vw, 2.35rem); letter-spacing: -.04em; }
+    h2 { margin: 0 0 14px; font-size: 1.1rem; }
+    p { margin: 0; color: #596474; }
+    .intro { margin-bottom: 24px; }
+    .notice { margin: 18px 0; padding: 12px 14px; border: 1px solid #d6e3f2; border-radius: 9px; background: #edf5ff; color: #30455f; font-size: .9rem; }
+    section { margin: 16px 0; padding: 20px; border: 1px solid #e0e5ec; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px #17202c0a; }
+    label { display: block; margin: 13px 0 5px; font-size: .88rem; font-weight: 650; }
+    input[type="file"], input[type="text"], input[type="password"], select, textarea { width: 100%; border: 1px solid #cbd3de; border-radius: 7px; background: #fff; color: #17202c; font: inherit; }
+    input[type="file"], input[type="text"], input[type="password"], select { min-height: 42px; padding: 8px 10px; }
+    .file-row { display: flex; align-items: center; gap: 10px; }
+    .file-row input { flex: 1; min-width: 0; }
+    .file-row button { flex: none; margin-top: 0; }
+    textarea { min-height: 250px; padding: 12px; resize: vertical; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .actions { display: flex; gap: 10px; }
+    .meta { margin-top: 8px; font-size: .82rem; }
+    button { min-height: 42px; margin-top: 16px; padding: 9px 16px; border: 0; border-radius: 7px; background: #165dce; color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #result { margin-top: 14px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
+    #result:empty { display: none; }
+    code { padding: 1px 4px; border-radius: 4px; background: #eef1f5; }
+    @media (max-width: 620px) { main { margin: 24px auto; } section { padding: 16px; } .row { grid-template-columns: 1fr; gap: 0; } }
+  </style>
+</head>
+<body>
+  <main>
+    <header class="intro">
+      <h1>Ingestion request lab</h1>
+      <p>CS-14550 · Send an Android captured event through the TD JS SDK.</p>
+      <div class="notice">The SDK loads from Treasure Data's CDN. The HAR stays in this browser and is saved locally until you clear it. Sending a record ingests event data to <code>ap03.records.in.treasuredata.com</code>.</div>
+    </header>
+
+    <section>
+      <h2>1. Initialize the SDK</h2>
+      <p class="meta">The HAR identifies database <code>d0_tdtag</code> and the AP03 host. It does not contain the write key; enter the write key from the affected page's SDK configuration. This browser saves it and restores it after refresh.</p>
+      <form id="tracker-config">
+        <label for="write-key">Write key</label>
+        <input id="write-key" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false">
+        <div class="actions">
+          <button type="submit">Initialize SDK</button>
+          <button id="forget-key" type="button">Forget key</button>
+        </div>
+      </form>
+      <p id="sdk-status" class="meta" aria-live="polite"></p>
+    </section>
+
+    <section>
+      <h2>2. Load a captured POST</h2>
+      <label for="har-file">HAR file</label>
+      <div class="file-row">
+        <input id="har-file" type="file" accept=".har,application/json">
+        <button id="clear-har" type="button">Clear HAR</button>
+      </div>
+      <p id="har-summary" class="meta">Choose <code>ols_android.har</code> from your device.</p>
+      <label for="request-select">Captured POST</label>
+      <select id="request-select" disabled><option>Load a HAR file first</option></select>
+    </section>
+
+    <section>
+      <h2>3. Send the captured event through the SDK</h2>
+      <label for="request-body">Request body</label>
+      <textarea id="request-body" spellcheck="false" autocapitalize="off"></textarea>
+      <button id="send" type="button" disabled>Send with td.addRecord</button>
+      <pre id="result" aria-live="polite"></pre>
+    </section>
+
+    <p class="meta">The browser supplies its own Origin and User-Agent; page JavaScript cannot copy those values from a HAR. For an Android comparison, open this page on the test device and serve it from the same origin as the affected page. Inspect the SDK request and OPTIONS preflight in DevTools → Network.</p>
+  </main>
+
+  <script>
+    const allowedHost = 'ap03.records.in.treasuredata.com';
+    const fileInput = document.querySelector('#har-file');
+    const clearHarButton = document.querySelector('#clear-har');
+    const requestSelect = document.querySelector('#request-select');
+    const summary = document.querySelector('#har-summary');
+    const bodyInput = document.querySelector('#request-body');
+    const sendButton = document.querySelector('#send');
+    const result = document.querySelector('#result');
+    const trackerForm = document.querySelector('#tracker-config');
+    const writeKeyInput = document.querySelector('#write-key');
+    const forgetKeyButton = document.querySelector('#forget-key');
+    const sdkStatus = document.querySelector('#sdk-status');
+    const writeKeyStorageKey = 'cs-14550-write-key';
+    let td;
+    let sdkReady = false;
+    let sdkLoadFailed = false;
+    let requests = [];
+    let harLoadId = 0;
+
+    function storedHar(action, value) {
+      return new Promise((resolve, reject) => {
+        const open = indexedDB.open('cs-14550-har', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('har');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          try {
+            const tx = db.transaction('har', action === 'get' ? 'readonly' : 'readwrite');
+            const store = tx.objectStore('har');
+            const request = action === 'get' ? store.get('loaded') : action === 'put' ? store.put(value, 'loaded') : store.delete('loaded');
+            tx.oncomplete = () => { db.close(); resolve(request.result); };
+            tx.onerror = tx.onabort = () => { db.close(); reject(tx.error || request.error); };
+          } catch (error) {
+            db.close();
+            reject(error);
+          }
+        };
+      });
+    }
+
+    function initializeSdk(writeKey, savedMessage = '') {
+      if (sdkLoadFailed) {
+        sdkStatus.textContent = 'Could not load the TD SDK from the CDN. Reload this page after checking your connection or content blocker.';
+        return;
+      }
+      try {
+        td = new Treasure({ database: 'd0_tdtag', writeKey, host: allowedHost });
+        writeKeyInput.disabled = true;
+        trackerForm.querySelector('button').disabled = true;
+        sdkStatus.textContent = 'Waiting for the SDK to be ready…';
+        td.ready(() => {
+          sdkReady = true;
+          sendButton.disabled = fileInput.disabled || !requests[requestSelect.selectedIndex];
+          sdkStatus.textContent = `SDK ready. Captured events will be sent with td.addRecord.${savedMessage}`;
+        });
+      } catch (error) {
+        sdkStatus.textContent = `Could not initialize the SDK: ${error.message}`;
+      }
+    }
+
+    window.addEventListener('error', event => {
+      if (!/^https?:\/\/cdn\.treasuredata\.com\/sdk\/4\.4\/td\.min\.js$/.test(event.target?.src || '')) return;
+      sdkLoadFailed = true;
+      sdkReady = false;
+      sendButton.disabled = true;
+      trackerForm.querySelector('button').disabled = true;
+      sdkStatus.textContent = 'Could not load the TD SDK from the CDN. Check your connection or content blocker, then reload this page.';
+    }, true);
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      if (!td) {
+        try {
+          const savedWriteKey = localStorage.getItem(writeKeyStorageKey);
+          if (savedWriteKey) {
+            writeKeyInput.value = savedWriteKey;
+            initializeSdk(savedWriteKey, ' Saved key restored from this browser.');
+          }
+        } catch {
+          sdkStatus.textContent = 'Could not read the saved write key. Enter it again to continue.';
+        }
+      }
+      const loadId = ++harLoadId;
+      try {
+        const savedHar = await storedHar('get');
+        if (loadId !== harLoadId || fileInput.disabled || !savedHar) return;
+        if (displayHar(savedHar.name, savedHar.text)) summary.textContent += ' · restored from this browser';
+      } catch (error) {
+        if (loadId === harLoadId) summary.textContent = `Could not restore saved HAR: ${error.message}`;
+      }
+    });
+
+    trackerForm.addEventListener('submit', event => {
+      event.preventDefault();
+      const writeKey = writeKeyInput.value.trim();
+      if (!writeKey) {
+        sdkStatus.textContent = 'Enter the write key from the affected page configuration.';
+        return;
+      }
+      let savedMessage = '';
+      try {
+        localStorage.setItem(writeKeyStorageKey, writeKey);
+        savedMessage = ' Write key saved in this browser.';
+      } catch {
+        savedMessage = ' Could not save the key; enter it again after refreshing.';
+      }
+      initializeSdk(writeKey, savedMessage);
+    });
+
+    forgetKeyButton.addEventListener('click', () => {
+      if (forgetKeyButton.disabled) return;
+      try {
+        localStorage.removeItem(writeKeyStorageKey);
+        location.reload();
+      } catch {
+        sdkStatus.textContent = 'Could not forget the saved key. Check browser storage permissions and try again.';
+      }
+    });
+
+    clearHarButton.addEventListener('click', async () => {
+      if (clearHarButton.disabled) return;
+      const loadId = ++harLoadId;
+      fileInput.disabled = true;
+      requestSelect.disabled = true;
+      sendButton.disabled = true;
+      clearHarButton.disabled = true;
+      forgetKeyButton.disabled = true;
+      bodyInput.readOnly = true;
+      try {
+        await storedHar('delete');
+        if (loadId !== harLoadId) return;
+        requests = [];
+        fileInput.value = '';
+        requestSelect.replaceChildren(new Option('Load a HAR file first', ''));
+        bodyInput.value = '';
+        result.textContent = '';
+        summary.textContent = 'Saved HAR and current selection cleared from this browser.';
+      } catch (error) {
+        summary.textContent = `Could not clear saved HAR: ${error.message}`;
+      } finally {
+        clearHarButton.disabled = false;
+        forgetKeyButton.disabled = false;
+        fileInput.disabled = false;
+        requestSelect.disabled = requests.length === 0;
+        sendButton.disabled = !sdkReady || !requests[requestSelect.selectedIndex];
+        bodyInput.readOnly = false;
+      }
+    });
+
+    function selectRequest() {
+      if (requestSelect.disabled) return;
+      const request = requests[requestSelect.selectedIndex];
+      if (!request) return;
+      bodyInput.value = request.body;
+      result.textContent = '';
+      sendButton.disabled = !sdkReady;
+    }
+
+    function displayHar(name, text) {
+      try {
+        const har = JSON.parse(text);
+        if (!Array.isArray(har.log?.entries)) throw new Error('This file does not contain HAR log entries.');
+        requests = har.log.entries.flatMap((entry, index) => {
+          const request = entry.request;
+          if (request?.method !== 'POST' || typeof request.url !== 'string' || typeof request.postData?.text !== 'string') return [];
+          try {
+            const target = new URL(request.url);
+            if (target.protocol !== 'https:' || target.host !== allowedHost || target.pathname !== '/d0_tdtag/click_events') return [];
+          } catch { return []; }
+          return [{ index, body: request.postData.text, status: entry.response?.status }];
+        });
+        requestSelect.replaceChildren();
+        requests.forEach((request, index) => {
+          const option = document.createElement('option');
+          option.value = index;
+          option.textContent = `#${request.index} · ${request.status ?? 'no response'}`;
+          requestSelect.append(option);
+        });
+        requestSelect.disabled = requests.length === 0;
+        sendButton.disabled = !sdkReady || requests.length === 0;
+        if (!requests.length) {
+          requestSelect.add(new Option('No AP03 click_events POSTs with bodies found', ''));
+          summary.textContent = 'No matching HTTPS AP03 click_events POSTs were found in this HAR.';
+          bodyInput.value = '';
+        } else {
+          summary.textContent = `${requests.length} matching POST requests · ${name}`;
+          requestSelect.selectedIndex = Math.max(0, requests.findIndex(request => request.status === 403));
+          selectRequest();
+        }
+        return true;
+      } catch (error) {
+        requests = [];
+        requestSelect.replaceChildren(new Option('Could not read this HAR', ''));
+        requestSelect.disabled = true;
+        sendButton.disabled = true;
+        bodyInput.value = '';
+        summary.textContent = error.message;
+        return false;
+      }
+    }
+
+    fileInput.addEventListener('change', async () => {
+      if (fileInput.disabled) return;
+      const file = fileInput.files[0];
+      if (!file) return;
+      const loadId = ++harLoadId;
+      try {
+        const text = await file.text();
+        if (loadId !== harLoadId || fileInput.disabled || !displayHar(file.name, text)) return;
+        await storedHar('put', { name: file.name, text });
+        if (loadId === harLoadId) summary.textContent += ' · saved in this browser';
+      } catch (error) {
+        if (loadId === harLoadId) summary.textContent += ` · could not save: ${error.message}`;
+      }
+    });
+
+    requestSelect.addEventListener('change', selectRequest);
+
+    sendButton.addEventListener('click', () => {
+      if (sendButton.disabled) return;
+      let event;
+      try {
+        const payload = JSON.parse(bodyInput.value);
+        if (!Array.isArray(payload.events) || payload.events.length !== 1 || !payload.events[0] || typeof payload.events[0] !== 'object' || Array.isArray(payload.events[0])) {
+          throw new Error('The body must contain exactly one event object in an events array.');
+        }
+        event = payload.events[0];
+      } catch (error) {
+        result.textContent = error.message;
+        return;
+      }
+      sendButton.disabled = true;
+      fileInput.disabled = true;
+      requestSelect.disabled = true;
+      forgetKeyButton.disabled = true;
+      clearHarButton.disabled = true;
+      bodyInput.readOnly = true;
+      result.textContent = 'Sending the selected record…';
+      const complete = message => {
+        result.textContent = message;
+        sendButton.disabled = !sdkReady;
+        fileInput.disabled = false;
+        requestSelect.disabled = requests.length === 0;
+        forgetKeyButton.disabled = false;
+        clearHarButton.disabled = false;
+        bodyInput.readOnly = false;
+      };
+      try {
+        td.addRecord('click_events', event, () => complete('td.addRecord accepted the click_events record.'), error => complete(`td.addRecord failed: ${error?.message || error}`));
+      } catch (error) {
+        complete(`td.addRecord failed: ${error.message}`);
+      }
+    });
+  </script>
+  <script type="text/javascript">
+!function(t,e){if(void 0===e[t]){e[t]=function(){e[t].clients.push(this),this._init=[Array.prototype.slice.call(arguments)]},e[t].clients=[];for(var r=function(t){return function(){return this["_"+t]=this["_"+t]||[],this["_"+t].push(Array.prototype.slice.call(arguments)),this}},s=["collectTags","addRecord","blockEvents","fetchServerCookie","fetchGlobalID","fetchUserSegments","fetchPersonalization","resetUUID","ready","setSignedMode","setAnonymousMode","set","trackEvent","trackPageview","trackClicks","unblockEvents"],c=0;c<s.length;c++){var o=s[c];e[t].prototype[o]=r(o)}var n=document.createElement("script");n.type="text/javascript",n.async=!0,n.src=("https:"===document.location.protocol?"https:":"http:")+"//cdn.treasuredata.com/sdk/4.4/td.min.js";var i=document.getElementsByTagName("script")[0];i.parentNode.insertBefore(n,i)}}("Treasure",this);
+  </script>
+</body>
+</html>

@@ -1,0 +1,273 @@
+// Run: node cs-14550/check.cjs. No SDK download or ingestion requests.
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const vm = require('node:vm');
+
+const html = fs.readFileSync(`${__dirname}/index.html`, 'utf8');
+const scripts = [...html.matchAll(/<script[^>]*>([\s\S]*?)<\/script>/g)].map(match => match[1]);
+
+class Element {
+  constructor() {
+    this.disabled = false;
+    this.value = '';
+    this.textContent = '';
+    this.selectedIndex = 0;
+    this.children = [];
+    this.listeners = {};
+  }
+  addEventListener(name, handler) { this.listeners[name] = handler; }
+  replaceChildren(...children) { this.children = children; this.selectedIndex = 0; }
+  append(child) { this.children.push(child); }
+  add(child) { this.append(child); }
+  querySelector() { return this.button ||= new Element(); }
+}
+
+function page(storage = new Map(), harStorage = new Map()) {
+  const elements = {};
+  const get = selector => elements[selector] ||= new Element();
+  get('#send').disabled = true;
+  const windowEvents = {};
+  const documentEvents = {};
+  const navigation = { reloads: 0 };
+  const indexedDB = {
+    open() {
+      const request = {};
+      queueMicrotask(() => {
+        request.result = {
+          createObjectStore() {},
+          transaction() {
+            const tx = {};
+            const result = operation => {
+              const read = {};
+              queueMicrotask(() => {
+                try {
+                  read.result = operation();
+                  tx.oncomplete?.();
+                } catch (error) {
+                  tx.error = error;
+                  tx.onerror?.();
+                }
+              });
+              return read;
+            };
+            tx.objectStore = () => ({
+              get: key => result(() => harStorage.get(key)),
+              put: (value, key) => result(() => { harStorage.set(key, value); return key; }),
+              delete: key => result(() => { harStorage.delete(key); })
+            });
+            return tx;
+          },
+          close() {}
+        };
+        request.onupgradeneeded?.();
+        request.onsuccess?.();
+      });
+      return request;
+    }
+  };
+  const context = vm.createContext({
+    URL,
+    location: { reload: () => { navigation.reloads++; } },
+    document: {
+      querySelector: get,
+      createElement: () => new Element(),
+      location: { protocol: 'https:' },
+      addEventListener: (name, handler) => { documentEvents[name] = handler; },
+      getElementsByTagName: () => [{ parentNode: { insertBefore() {} } }]
+    },
+    localStorage: {
+      getItem: key => storage.get(key) || null,
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: key => storage.delete(key)
+    },
+    indexedDB,
+    Option: function (text, value) { this.textContent = text; this.value = value; },
+    addEventListener: (name, handler) => { windowEvents[name] = handler; }
+  });
+  context.window = context;
+  scripts.forEach(script => vm.runInContext(script, context));
+  return { get, context, windowEvents, documentEvents, storage, harStorage, navigation };
+}
+
+const record = { action: 'click', td_user_agent: 'captured Android', td_custom11: 'keep this value' };
+const entry = (status, event = record) => ({
+  request: {
+    method: 'POST',
+    url: 'https://ap03.records.in.treasuredata.com/d0_tdtag/click_events?modified=123',
+    postData: { text: JSON.stringify({ events: [event] }) }
+  },
+  response: { status }
+});
+const har = { log: { entries: [entry(200, { action: 'other' }), entry(403), entry(403)] } };
+async function load(get, data = har) {
+  get('#har-file').files = [{ name: 'synthetic.har', text: async () => JSON.stringify(data) }];
+  await get('#har-file').listeners.change();
+}
+function initialize(get, key = 'test-write-key') {
+  get('#write-key').value = key;
+  get('#tracker-config').listeners.submit({ preventDefault() {} });
+}
+
+(async () => {
+  const { get, context } = page();
+  await load(get);
+  assert.equal(get('#request-select').selectedIndex, 1, 'Default to the first blocked request for reproduction');
+  assert.equal(get('#request-select').children[1].textContent, '#1 · 403');
+  assert.equal(get('#send').disabled, true, 'Import must not enable sending before SDK initialization');
+  let ready;
+  let sent;
+  context.Treasure = class {
+    ready(callback) { ready = callback; }
+    addRecord(table, event, success) { sent = { table, event }; success(); }
+  };
+  initialize(get);
+  assert.equal(get('#send').disabled, true, 'Wait for SDK readiness, not just construction');
+  get('#request-select').listeners.change();
+  assert.equal(get('#send').disabled, true, 'Changing selection must not bypass readiness');
+  ready();
+  assert.equal(get('#send').disabled, false);
+  assert.match(get('#sdk-status').textContent, /Write key saved/);
+  get('#send').listeners.click();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), { table: 'click_events', event: record }, 'Preserve captured fields when calling the SDK');
+  get('#request-body').value = '{invalid';
+  sent = undefined;
+  get('#send').listeners.click();
+  assert.equal(sent, undefined, 'Invalid JSON must not reach ingestion');
+
+  const blocked = page();
+  await load(blocked.get);
+  initialize(blocked.get);
+  assert.equal(blocked.get('#send').disabled, true, 'The loader stub must never enable sending');
+  blocked.windowEvents.error({ target: { src: 'https://cdn.treasuredata.com/sdk/4.4/td.min.js' } });
+  assert.match(blocked.get('#sdk-status').textContent, /Could not load/);
+  await load(blocked.get);
+  assert.equal(blocked.get('#send').disabled, true, 'Reimporting after a CDN error must keep sending disabled');
+  assert.equal(blocked.get('#tracker-config').querySelector('button').disabled, true);
+  blocked.documentEvents.DOMContentLoaded();
+  assert.match(blocked.get('#sdk-status').textContent, /Could not load/, 'Auto-restore must not hide a CDN failure');
+
+  const savedStorage = new Map();
+  const savedHar = new Map();
+  const initial = page(savedStorage, savedHar);
+  await load(initial.get);
+  assert.equal(savedHar.get('loaded').name, 'synthetic.har', 'Save the loaded HAR file');
+  let initialReady;
+  initial.context.Treasure = class { ready(callback) { initialReady = callback; } };
+  initialize(initial.get, 'persist-this-key');
+  assert.equal(savedStorage.get('cs-14550-write-key'), 'persist-this-key');
+  initialReady();
+  const refreshed = page(savedStorage, savedHar);
+  let restoredReady;
+  let restoredKey;
+  refreshed.context.Treasure = class {
+    constructor(config) { restoredKey = config.writeKey; }
+    ready(callback) { restoredReady = callback; }
+  };
+  await refreshed.documentEvents.DOMContentLoaded();
+  assert.equal(refreshed.get('#write-key').value, 'persist-this-key');
+  assert.equal(restoredKey, 'persist-this-key', 'Refresh should initialize the SDK with the saved key');
+  assert.equal(refreshed.get('#request-select').children.length, 3, 'Refresh should restore the HAR requests');
+  assert.equal(refreshed.get('#request-body').value, JSON.stringify({ events: [record] }), 'Refresh should restore the selected event');
+  assert.equal(refreshed.get('#send').disabled, true, 'Restored key must still wait for SDK readiness');
+  restoredReady();
+  assert.equal(refreshed.get('#send').disabled, false);
+  assert.match(refreshed.get('#sdk-status').textContent, /restored from this browser/);
+  savedStorage.set('other-page-setting', 'keep');
+  await refreshed.get('#clear-har').listeners.click();
+  assert.equal(savedHar.has('loaded'), false, 'Clear must remove the saved HAR');
+  assert.equal(refreshed.get('#request-select').disabled, true, 'Clear must remove the current request selection');
+  assert.equal(refreshed.get('#request-body').value, '');
+  assert.equal(refreshed.get('#har-file').value, '');
+  assert.equal(savedStorage.get('cs-14550-write-key'), 'persist-this-key', 'Clear HAR must leave the write key intact');
+  assert.equal(savedStorage.get('other-page-setting'), 'keep', 'Clear HAR must preserve unrelated browser settings');
+  refreshed.get('#forget-key').listeners.click();
+  assert.equal(savedStorage.has('cs-14550-write-key'), false, 'Forget must remove the saved key so a wrong key can be replaced');
+  assert.equal(savedStorage.get('other-page-setting'), 'keep', 'Forget must preserve other browser settings');
+  assert.equal(refreshed.navigation.reloads, 1);
+  const forgotten = page(savedStorage);
+  forgotten.documentEvents.DOMContentLoaded();
+  assert.equal(forgotten.get('#write-key').disabled, false, 'After forgetting and reloading, allow a new key');
+
+  for (const outcome of ['success', 'failure', 'throw']) {
+    const pending = page();
+    let finish;
+    let sends = 0;
+    pending.context.Treasure = class {
+      ready(callback) { callback(); }
+      addRecord(table, event, success, failure) {
+        sends++;
+        if (outcome === 'throw') throw new Error('SDK error');
+        finish = outcome === 'success' ? success : () => failure(new Error('rejected'));
+      }
+    };
+    await load(pending.get);
+    initialize(pending.get);
+    const capturedBody = pending.get('#request-body').value;
+    let finishImport;
+    let lateImport;
+    if (outcome !== 'throw') {
+      pending.get('#har-file').files = [{ name: 'late.har', text: () => new Promise(resolve => { finishImport = resolve; }) }];
+      lateImport = pending.get('#har-file').listeners.change();
+    }
+    pending.get('#send').listeners.click();
+    if (finish) {
+      for (const selector of ['#har-file', '#request-select', '#send', '#forget-key']) {
+        assert.equal(pending.get(selector).disabled, true, `${selector} must stay locked while the request is pending`);
+      }
+      assert.equal(pending.get('#request-body').readOnly, true);
+      pending.get('#send').listeners.click();
+      pending.get('#request-select').listeners.change();
+      await load(pending.get, { log: { entries: [] } });
+      assert.equal(sends, 1, 'Do not send a duplicate while waiting');
+      finishImport(JSON.stringify({ log: { entries: [entry(200, { action: 'late import' })] } }));
+      await lateImport;
+      assert.equal(pending.get('#request-body').value, capturedBody, 'Pending request details must stay visible');
+      finish();
+    }
+    for (const selector of ['#har-file', '#request-select', '#send', '#forget-key']) {
+      assert.equal(pending.get(selector).disabled, false, `${selector} must unlock after ${outcome}`);
+    }
+    assert.equal(pending.get('#request-body').readOnly, false);
+    assert.match(pending.get('#result').textContent, outcome === 'success' ? /accepted/ : /failed/);
+  }
+  const clearStorage = new Map();
+  const clearing = page(new Map(), clearStorage);
+  await load(clearing.get);
+  let finishImport;
+  clearing.get('#har-file').files = [{ name: 'late.har', text: () => new Promise(resolve => { finishImport = resolve; }) }];
+  const lateImport = clearing.get('#har-file').listeners.change();
+  await clearing.get('#clear-har').listeners.click();
+  finishImport(JSON.stringify({ log: { entries: [entry(403)] } }));
+  await lateImport;
+  assert.equal(clearStorage.has('loaded'), false, 'An import already reading during Clear must not be saved again');
+  assert.equal(clearing.get('#request-select').disabled, true);
+  for (const failDelete of [false, true]) {
+    const delayed = page();
+    await load(delayed.get);
+    let ready;
+    let finishClear;
+    let sends = 0;
+    delayed.context.Treasure = class {
+      ready(callback) { ready = callback; }
+      addRecord() { sends++; }
+    };
+    initialize(delayed.get);
+    const storedHar = delayed.context.storedHar;
+    delayed.context.storedHar = (action, value) => action === 'delete'
+      ? new Promise((resolve, reject) => {
+        finishClear = () => failDelete ? reject(new Error('Storage unavailable')) : storedHar(action, value).then(resolve, reject);
+      })
+      : storedHar(action, value);
+    const clear = delayed.get('#clear-har').listeners.click();
+    ready();
+    assert.equal(delayed.get('#send').disabled, true, 'SDK readiness must not enable Send while Clear HAR is deleting');
+    delayed.get('#send').listeners.click();
+    assert.equal(sends, 0, 'No record may be sent while the saved HAR is being cleared');
+    finishClear();
+    await clear;
+    assert.equal(delayed.get('#har-file').disabled, false);
+    assert.equal(delayed.get('#send').disabled, !failDelete, 'After Clear, allow sending only if a record remains');
+    if (failDelete) assert.match(delayed.get('#har-summary').textContent, /Could not clear/);
+  }
+  console.log('PASS: HAR selection/save/restore/clear, SDK readiness, CDN failure, event preservation, invalid JSON, key restore/forget, pending-send locks');
+})().catch(error => { console.error(error); process.exitCode = 1; });
