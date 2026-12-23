@@ -22,7 +22,7 @@ class Element {
   querySelector() { return this.button ||= new Element(); }
 }
 
-function page(storage = new Map(), harStorage = new Map()) {
+function page(storage = new Map(), harStorage = new Map(), legacyStorage = new Map()) {
   const elements = {};
   const get = selector => elements[selector] ||= new Element();
   get('#send').disabled = true;
@@ -69,17 +69,19 @@ function page(storage = new Map(), harStorage = new Map()) {
     URL,
     location: { reload: () => { navigation.reloads++; } },
     document: {
+      cookie: '',
       querySelector: get,
       createElement: () => new Element(),
       location: { protocol: 'https:' },
       addEventListener: (name, handler) => { documentEvents[name] = handler; },
       getElementsByTagName: () => [{ parentNode: { insertBefore() {} } }]
     },
-    localStorage: {
+    sessionStorage: {
       getItem: key => storage.get(key) || null,
       setItem: (key, value) => storage.set(key, value),
       removeItem: key => storage.delete(key)
     },
+    localStorage: { removeItem: key => legacyStorage.delete(key) },
     indexedDB,
     Option: function (text, value) { this.textContent = text; this.value = value; },
     addEventListener: (name, handler) => { windowEvents[name] = handler; }
@@ -90,21 +92,25 @@ function page(storage = new Map(), harStorage = new Map()) {
 }
 
 const record = { action: 'click', td_user_agent: 'captured Android', td_custom11: 'keep this value' };
-const entry = (status, event = record) => ({
+const entry = (status, event = record, table = 'click_events') => ({
   request: {
     method: 'POST',
-    url: 'https://ap03.records.in.treasuredata.com/d0_tdtag/click_events?modified=123',
+    url: `https://ap03.records.in.treasuredata.com/d0_tdtag/${table}?modified=123`,
     postData: { text: JSON.stringify({ events: [event] }) }
   },
   response: { status }
 });
-const har = { log: { entries: [entry(200, { action: 'other' }), entry(403), entry(403)] } };
+const har = { log: { entries: [entry(200, { action: 'other' }), entry(403), entry(403, record, 'd_rawdata_all_1')] } };
 async function load(get, data = har) {
   get('#har-file').files = [{ name: 'synthetic.har', text: async () => JSON.stringify(data) }];
   await get('#har-file').listeners.change();
 }
-function initialize(get, key = 'test-write-key') {
-  get('#write-key').value = key;
+const writeKeyPrefix = html.match(/const writeKeyPrefix = '([^']+)'/)[1];
+const keySuffix = 'abcdef1234567890abcdef1234567890';
+const fullWriteKey = writeKeyPrefix + keySuffix;
+assert.doesNotMatch(html, /maxlength=/i, 'Allow a variable-length key suffix');
+function initialize(get, suffix = keySuffix) {
+  get('#write-key').value = suffix;
   get('#tracker-config').listeners.submit({ preventDefault() {} });
 }
 
@@ -112,7 +118,8 @@ function initialize(get, key = 'test-write-key') {
   const { get, context } = page();
   await load(get);
   assert.equal(get('#request-select').selectedIndex, 1, 'Default to the first blocked request for reproduction');
-  assert.equal(get('#request-select').children[1].textContent, '#1 · 403');
+  assert.equal(get('#request-select').children[1].textContent, '#1 · click_events · 403');
+  assert.equal(get('#quick-tests').children.length, 2, 'Build quick tests from the local HAR, including different AP03 tables');
   assert.equal(get('#send').disabled, true, 'Import must not enable sending before SDK initialization');
   let ready;
   let sent;
@@ -126,7 +133,11 @@ function initialize(get, key = 'test-write-key') {
   assert.equal(get('#send').disabled, true, 'Changing selection must not bypass readiness');
   ready();
   assert.equal(get('#send').disabled, false);
+  assert.equal(get('#quick-tests').children[1].disabled, false);
   assert.match(get('#sdk-status').textContent, /Write key saved/);
+  get('#quick-tests').children[1].listeners.click();
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)), { table: 'd_rawdata_all_1', event: record }, 'Replay the selected HAR table and event through the SDK');
+  sent = undefined;
   get('#send').listeners.click();
   assert.deepEqual(JSON.parse(JSON.stringify(sent)), { table: 'click_events', event: record }, 'Preserve captured fields when calling the SDK');
   get('#request-body').value = '{invalid';
@@ -153,8 +164,8 @@ function initialize(get, key = 'test-write-key') {
   assert.equal(savedHar.get('loaded').name, 'synthetic.har', 'Save the loaded HAR file');
   let initialReady;
   initial.context.Treasure = class { ready(callback) { initialReady = callback; } };
-  initialize(initial.get, 'persist-this-key');
-  assert.equal(savedStorage.get('cs-14550-write-key'), 'persist-this-key');
+  initialize(initial.get, keySuffix);
+  assert.equal(savedStorage.get('cs-14550-write-key'), fullWriteKey, 'Save a full key of arbitrary length for this tab session');
   initialReady();
   const refreshed = page(savedStorage, savedHar);
   let restoredReady;
@@ -162,10 +173,11 @@ function initialize(get, key = 'test-write-key') {
   refreshed.context.Treasure = class {
     constructor(config) { restoredKey = config.writeKey; }
     ready(callback) { restoredReady = callback; }
+    resetUUID() {}
   };
   await refreshed.documentEvents.DOMContentLoaded();
-  assert.equal(refreshed.get('#write-key').value, 'persist-this-key');
-  assert.equal(restoredKey, 'persist-this-key', 'Refresh should initialize the SDK with the saved key');
+  assert.equal(refreshed.get('#write-key').value, keySuffix);
+  assert.equal(restoredKey, fullWriteKey, 'Refresh should initialize the SDK with the saved key');
   assert.equal(refreshed.get('#request-select').children.length, 3, 'Refresh should restore the HAR requests');
   assert.equal(refreshed.get('#request-body').value, JSON.stringify({ events: [record] }), 'Refresh should restore the selected event');
   assert.equal(refreshed.get('#send').disabled, true, 'Restored key must still wait for SDK readiness');
@@ -178,15 +190,42 @@ function initialize(get, key = 'test-write-key') {
   assert.equal(refreshed.get('#request-select').disabled, true, 'Clear must remove the current request selection');
   assert.equal(refreshed.get('#request-body').value, '');
   assert.equal(refreshed.get('#har-file').value, '');
-  assert.equal(savedStorage.get('cs-14550-write-key'), 'persist-this-key', 'Clear HAR must leave the write key intact');
+  assert.equal(savedStorage.get('cs-14550-write-key'), fullWriteKey, 'Clear HAR must leave the write key intact');
   assert.equal(savedStorage.get('other-page-setting'), 'keep', 'Clear HAR must preserve unrelated browser settings');
-  refreshed.get('#forget-key').listeners.click();
-  assert.equal(savedStorage.has('cs-14550-write-key'), false, 'Forget must remove the saved key so a wrong key can be replaced');
-  assert.equal(savedStorage.get('other-page-setting'), 'keep', 'Forget must preserve other browser settings');
+  assert.equal(refreshed.get('#quick-tests').children.length, 0, 'Clear HAR must remove HAR-derived test buttons');
+  refreshed.get('#reset-session').listeners.click();
+  assert.equal(savedStorage.has('cs-14550-write-key'), false, 'Reset must remove the saved key so a wrong key can be replaced');
+  assert.equal(savedStorage.get('other-page-setting'), 'keep', 'Reset must preserve other browser settings');
   assert.equal(refreshed.navigation.reloads, 1);
   const forgotten = page(savedStorage);
   forgotten.documentEvents.DOMContentLoaded();
-  assert.equal(forgotten.get('#write-key').disabled, false, 'After forgetting and reloading, allow a new key');
+  assert.equal(forgotten.get('#write-key').disabled, false, 'After resetting and reloading, allow a new key');
+  const oldStorage = new Map([['cs-14550-write-key', 'legacy-secret']]);
+  const migrated = page(new Map(), new Map(), oldStorage);
+  await migrated.documentEvents.DOMContentLoaded();
+  assert.equal(oldStorage.has('cs-14550-write-key'), false, 'Remove keys left in persistent storage by the old page');
+
+  const sessionStorage = new Map([['cs-14550-write-key', fullWriteKey]]);
+  const resetHar = new Map([['loaded', { name: 'synthetic.har', text: JSON.stringify(har) }]]);
+  const resetting = page(sessionStorage, resetHar);
+  await resetting.get('#reset-session').listeners.click();
+  assert.equal(resetting.navigation.reloads, 1, 'Reset SDK session reloads the page');
+  assert.equal(resetting.context.document.cookie, 'cs-14550-td=; Max-Age=0; path=/');
+  assert.equal(sessionStorage.has('cs-14550-write-key'), false, 'Reset forgets the session key');
+  assert.equal(resetHar.has('loaded'), true, 'Reset preserves the saved HAR');
+  const resetSdk = page();
+  let uuidResets = 0;
+  let sdkReadyForReset;
+  resetSdk.context.Treasure = class {
+    ready(callback) { sdkReadyForReset = callback; }
+    resetUUID() { uuidResets++; }
+  };
+  initialize(resetSdk.get);
+  sdkReadyForReset();
+  resetSdk.get('#reset-session').listeners.click();
+  assert.equal(uuidResets, 1, 'Reset uses the SDK API to create a fresh client ID when initialized');
+  assert.equal(resetSdk.storage.has('cs-14550-write-key'), false, 'Reset also forgets the key when the SDK is initialized');
+  assert.equal(resetSdk.navigation.reloads, 1);
 
   for (const outcome of ['success', 'failure', 'throw']) {
     const pending = page();
@@ -211,7 +250,7 @@ function initialize(get, key = 'test-write-key') {
     }
     pending.get('#send').listeners.click();
     if (finish) {
-      for (const selector of ['#har-file', '#request-select', '#send', '#forget-key']) {
+      for (const selector of ['#har-file', '#request-select', '#send', '#reset-session']) {
         assert.equal(pending.get(selector).disabled, true, `${selector} must stay locked while the request is pending`);
       }
       assert.equal(pending.get('#request-body').readOnly, true);
@@ -224,7 +263,7 @@ function initialize(get, key = 'test-write-key') {
       assert.equal(pending.get('#request-body').value, capturedBody, 'Pending request details must stay visible');
       finish();
     }
-    for (const selector of ['#har-file', '#request-select', '#send', '#forget-key']) {
+    for (const selector of ['#har-file', '#request-select', '#send', '#reset-session']) {
       assert.equal(pending.get(selector).disabled, false, `${selector} must unlock after ${outcome}`);
     }
     assert.equal(pending.get('#request-body').readOnly, false);
@@ -269,5 +308,5 @@ function initialize(get, key = 'test-write-key') {
     assert.equal(delayed.get('#send').disabled, !failDelete, 'After Clear, allow sending only if a record remains');
     if (failDelete) assert.match(delayed.get('#har-summary').textContent, /Could not clear/);
   }
-  console.log('PASS: HAR selection/save/restore/clear, SDK readiness, CDN failure, event preservation, invalid JSON, key restore/forget, pending-send locks');
+  console.log('PASS: full-key session persistence, HAR-derived quick tests, table replay, HAR clear/reset, SDK readiness, CDN failure, event preservation, invalid JSON, and pending-send locks');
 })().catch(error => { console.error(error); process.exitCode = 1; });

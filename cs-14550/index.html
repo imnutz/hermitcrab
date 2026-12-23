@@ -23,7 +23,12 @@
     .file-row button { flex: none; margin-top: 0; }
     textarea { min-height: 250px; padding: 12px; resize: vertical; font: 13px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
-    .actions { display: flex; gap: 10px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    .key-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .key-row code { overflow-wrap: anywhere; font-size: 13px; }
+    #write-key { flex: 1; min-width: 120px; width: 100px; font: 16px ui-monospace, monospace; }
+    #quick-tests { display: grid; gap: 8px; }
+    #quick-tests button { text-align: left; margin: 0; min-height: 48px; }
     .meta { margin-top: 8px; font-size: .82rem; }
     button { min-height: 42px; margin-top: 16px; padding: 9px 16px; border: 0; border-radius: 7px; background: #165dce; color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
     button:disabled { opacity: .6; cursor: wait; }
@@ -43,20 +48,20 @@
 
     <section>
       <h2>1. Initialize the SDK</h2>
-      <p class="meta">The HAR identifies database <code>d0_tdtag</code> and the AP03 host. It does not contain the write key; enter the write key from the affected page's SDK configuration. This browser saves it and restores it after refresh.</p>
+      <p class="meta">The prefix is filled in below. Enter the remaining characters; the field accepts any length. Your completed key stays in this tab's session storage for refreshes and is cleared when the tab session ends. Reset forgets the saved key, starts a new SDK session, and keeps the HAR. This page cannot clear the browser's HTTP cache.</p>
       <form id="tracker-config">
-        <label for="write-key">Write key</label>
-        <input id="write-key" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false">
+        <label for="write-key">Write key · remaining characters</label>
+        <div class="key-row"><code id="key-prefix"></code><input id="write-key" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Key suffix" enterkeyhint="go"></div>
         <div class="actions">
           <button type="submit">Initialize SDK</button>
-          <button id="forget-key" type="button">Forget key</button>
+          <button id="reset-session" type="button">Reset key &amp; SDK session</button>
         </div>
       </form>
       <p id="sdk-status" class="meta" aria-live="polite"></p>
     </section>
 
     <section>
-      <h2>2. Load a captured POST</h2>
+      <h2>2. Load captured POSTs</h2>
       <label for="har-file">HAR file</label>
       <div class="file-row">
         <input id="har-file" type="file" accept=".har,application/json">
@@ -68,7 +73,14 @@
     </section>
 
     <section>
-      <h2>3. Send the captured event through the SDK</h2>
+      <h2>3. Quick Android tests</h2>
+      <p class="meta">The first four 403 POSTs from the loaded HAR appear here. Each button replays the captured event through the SDK; sending it again creates another record in AP03. Payloads stay in this browser. HTTP status may be hidden by CORS or unsupported by the browser.</p>
+      <div id="quick-tests">Load a HAR containing 403 POSTs to AP03 to show test buttons.</div>
+      <pre id="quick-result" aria-live="polite" style="white-space: pre-wrap; overflow-wrap: anywhere"></pre>
+    </section>
+
+    <section>
+      <h2>4. Edit and send a captured event</h2>
       <label for="request-body">Request body</label>
       <textarea id="request-body" spellcheck="false" autocapitalize="off"></textarea>
       <button id="send" type="button" disabled>Send with td.addRecord</button>
@@ -89,9 +101,15 @@
     const result = document.querySelector('#result');
     const trackerForm = document.querySelector('#tracker-config');
     const writeKeyInput = document.querySelector('#write-key');
-    const forgetKeyButton = document.querySelector('#forget-key');
     const sdkStatus = document.querySelector('#sdk-status');
     const writeKeyStorageKey = 'cs-14550-write-key';
+    const writeKeyPrefix = '1/0cc578f7351ed96ab962901bc1a807cb6cfe';
+    document.querySelector('#key-prefix').textContent = writeKeyPrefix;
+    const resetSessionButton = document.querySelector('#reset-session');
+    const quickTests = document.querySelector('#quick-tests');
+    const quickResult = document.querySelector('#quick-result');
+    const quickButtons = [];
+    let sending = false;
     let td;
     let sdkReady = false;
     let sdkLoadFailed = false;
@@ -125,12 +143,13 @@
         return;
       }
       try {
-        td = new Treasure({ database: 'd0_tdtag', writeKey, host: allowedHost });
+        td = new Treasure({ database: 'd0_tdtag', writeKey, host: allowedHost, startInSignedMode: true, storage: { name: 'cs-14550-td' } });
         writeKeyInput.disabled = true;
         trackerForm.querySelector('button').disabled = true;
         sdkStatus.textContent = 'Waiting for the SDK to be ready…';
         td.ready(() => {
           sdkReady = true;
+          quickButtons.forEach(button => { button.disabled = false; });
           sendButton.disabled = fileInput.disabled || !requests[requestSelect.selectedIndex];
           sdkStatus.textContent = `SDK ready. Captured events will be sent with td.addRecord.${savedMessage}`;
         });
@@ -149,11 +168,12 @@
     }, true);
 
     document.addEventListener('DOMContentLoaded', async () => {
+      try { localStorage.removeItem(writeKeyStorageKey); } catch {}
       if (!td) {
         try {
-          const savedWriteKey = localStorage.getItem(writeKeyStorageKey);
-          if (savedWriteKey) {
-            writeKeyInput.value = savedWriteKey;
+          const savedWriteKey = sessionStorage.getItem(writeKeyStorageKey);
+          if (savedWriteKey?.startsWith(writeKeyPrefix) && savedWriteKey.length > writeKeyPrefix.length) {
+            writeKeyInput.value = savedWriteKey.slice(writeKeyPrefix.length);
             initializeSdk(savedWriteKey, ' Saved key restored from this browser.');
           }
         } catch {
@@ -172,39 +192,44 @@
 
     trackerForm.addEventListener('submit', event => {
       event.preventDefault();
-      const writeKey = writeKeyInput.value.trim();
-      if (!writeKey) {
-        sdkStatus.textContent = 'Enter the write key from the affected page configuration.';
+      const suffix = writeKeyInput.value.trim();
+      if (!/^[a-zA-Z0-9]+$/.test(suffix)) {
+        sdkStatus.textContent = 'Enter one or more letters or numbers after the displayed prefix.';
         return;
       }
+      const writeKey = writeKeyPrefix + suffix;
       let savedMessage = '';
       try {
-        localStorage.setItem(writeKeyStorageKey, writeKey);
-        savedMessage = ' Write key saved in this browser.';
+        sessionStorage.setItem(writeKeyStorageKey, writeKey);
+        savedMessage = ' Write key saved for this browser session.';
       } catch {
-        savedMessage = ' Could not save the key; enter it again after refreshing.';
+        savedMessage = ' Could not save the key for this session; enter it again after refreshing.';
       }
       initializeSdk(writeKey, savedMessage);
     });
 
-    forgetKeyButton.addEventListener('click', () => {
-      if (forgetKeyButton.disabled) return;
+    resetSessionButton.addEventListener('click', () => {
+      if (resetSessionButton.disabled || sending) return;
+      resetSessionButton.disabled = true;
       try {
-        localStorage.removeItem(writeKeyStorageKey);
+        sessionStorage.removeItem(writeKeyStorageKey);
+        if (sdkReady) td.resetUUID();
+        else document.cookie = 'cs-14550-td=; Max-Age=0; path=/';
         location.reload();
-      } catch {
-        sdkStatus.textContent = 'Could not forget the saved key. Check browser storage permissions and try again.';
+      } catch (error) {
+        sdkStatus.textContent = `Could not reset session: ${error.message}`;
+        resetSessionButton.disabled = false;
       }
     });
 
     clearHarButton.addEventListener('click', async () => {
-      if (clearHarButton.disabled) return;
+      if (clearHarButton.disabled || resetSessionButton.disabled) return;
       const loadId = ++harLoadId;
       fileInput.disabled = true;
       requestSelect.disabled = true;
       sendButton.disabled = true;
       clearHarButton.disabled = true;
-      forgetKeyButton.disabled = true;
+      resetSessionButton.disabled = true;
       bodyInput.readOnly = true;
       try {
         await storedHar('delete');
@@ -214,12 +239,14 @@
         requestSelect.replaceChildren(new Option('Load a HAR file first', ''));
         bodyInput.value = '';
         result.textContent = '';
+        quickResult.textContent = '';
+        renderQuickTests();
         summary.textContent = 'Saved HAR and current selection cleared from this browser.';
       } catch (error) {
         summary.textContent = `Could not clear saved HAR: ${error.message}`;
       } finally {
         clearHarButton.disabled = false;
-        forgetKeyButton.disabled = false;
+        resetSessionButton.disabled = false;
         fileInput.disabled = false;
         requestSelect.disabled = requests.length === 0;
         sendButton.disabled = !sdkReady || !requests[requestSelect.selectedIndex];
@@ -233,7 +260,28 @@
       if (!request) return;
       bodyInput.value = request.body;
       result.textContent = '';
-      sendButton.disabled = !sdkReady;
+      sendButton.disabled = !sdkReady || !request;
+    }
+
+    function renderQuickTests() {
+      quickTests.replaceChildren();
+      quickButtons.length = 0;
+      const presets = requests.filter(request => request.status === 403).slice(0, 4);
+      if (!presets.length) {
+        quickTests.textContent = 'Load a HAR with 403 POSTs to AP03 to show test buttons.';
+        return;
+      }
+      presets.forEach((preset, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.disabled = !sdkReady;
+        button.textContent = `Send ${index + 1} · ${preset.table} · HAR #${preset.index} (403)`;
+        button.addEventListener('click', () => {
+          if (!button.disabled) sendRecord(preset.body, preset.table, quickResult);
+        });
+        quickButtons.push(button);
+        quickTests.append(button);
+      });
     }
 
     function displayHar(name, text) {
@@ -245,22 +293,24 @@
           if (request?.method !== 'POST' || typeof request.url !== 'string' || typeof request.postData?.text !== 'string') return [];
           try {
             const target = new URL(request.url);
-            if (target.protocol !== 'https:' || target.host !== allowedHost || target.pathname !== '/d0_tdtag/click_events') return [];
+            const match = target.pathname.match(/^\/d0_tdtag\/([a-z0-9_]{3,255})$/);
+            if (target.protocol !== 'https:' || target.host !== allowedHost || !match) return [];
+            return [{ index, table: match[1], body: request.postData.text, status: entry.response?.status }];
           } catch { return []; }
-          return [{ index, body: request.postData.text, status: entry.response?.status }];
         });
+        renderQuickTests();
         requestSelect.replaceChildren();
         requests.forEach((request, index) => {
           const option = document.createElement('option');
           option.value = index;
-          option.textContent = `#${request.index} · ${request.status ?? 'no response'}`;
+          option.textContent = `#${request.index} · ${request.table} · ${request.status ?? 'no response'}`;
           requestSelect.append(option);
         });
         requestSelect.disabled = requests.length === 0;
         sendButton.disabled = !sdkReady || requests.length === 0;
         if (!requests.length) {
-          requestSelect.add(new Option('No AP03 click_events POSTs with bodies found', ''));
-          summary.textContent = 'No matching HTTPS AP03 click_events POSTs were found in this HAR.';
+          requestSelect.add(new Option('No matching AP03 POSTs found', ''));
+          summary.textContent = 'No matching HTTPS AP03 POSTs with bodies were found in this HAR.';
           bodyInput.value = '';
         } else {
           summary.textContent = `${requests.length} matching POST requests · ${name}`;
@@ -270,6 +320,7 @@
         return true;
       } catch (error) {
         requests = [];
+        renderQuickTests();
         requestSelect.replaceChildren(new Option('Could not read this HAR', ''));
         requestSelect.disabled = true;
         sendButton.disabled = true;
@@ -296,40 +347,69 @@
 
     requestSelect.addEventListener('change', selectRequest);
 
-    sendButton.addEventListener('click', () => {
-      if (sendButton.disabled) return;
+    let statusObserver;
+    function sendRecord(body, table, output) {
+      if (sending || !sdkReady || resetSessionButton.disabled) return;
       let event;
       try {
-        const payload = JSON.parse(bodyInput.value);
+        const payload = JSON.parse(body);
         if (!Array.isArray(payload.events) || payload.events.length !== 1 || !payload.events[0] || typeof payload.events[0] !== 'object' || Array.isArray(payload.events[0])) {
           throw new Error('The body must contain exactly one event object in an events array.');
         }
         event = payload.events[0];
       } catch (error) {
-        result.textContent = error.message;
+        output.textContent = error.message;
         return;
       }
+      sending = true;
+      quickButtons.forEach(button => { button.disabled = true; });
+      resetSessionButton.disabled = true;
       sendButton.disabled = true;
       fileInput.disabled = true;
       requestSelect.disabled = true;
-      forgetKeyButton.disabled = true;
       clearHarButton.disabled = true;
       bodyInput.readOnly = true;
-      result.textContent = 'Sending the selected record…';
+      output.textContent = `Sending ${table}…`;
+      statusObserver?.disconnect();
+      let httpStatus = 'unavailable (CORS / browser restriction; check DevTools Network)';
+      let outcome = '';
+      const showResult = () => { output.textContent = `${outcome}\nHTTP: ${httpStatus}`; };
+      if (window.PerformanceObserver) {
+        const started = performance.now();
+        try {
+          statusObserver = new PerformanceObserver(list => {
+            for (const entry of list.getEntries()) {
+              const url = new URL(entry.name);
+              if (entry.startTime >= started && url.origin === `https://${allowedHost}` && url.pathname === `/d0_tdtag/${table}` && ['fetch', 'xmlhttprequest'].includes(entry.initiatorType)) {
+                if (entry.responseStatus) httpStatus = String(entry.responseStatus);
+                if (outcome) showResult();
+              }
+            }
+          });
+          statusObserver.observe({ type: 'resource' });
+        } catch { statusObserver?.disconnect(); }
+      }
       const complete = message => {
-        result.textContent = message;
-        sendButton.disabled = !sdkReady;
+        outcome = message;
+        showResult();
+        sending = false;
+        quickButtons.forEach(button => { button.disabled = !sdkReady; });
+        resetSessionButton.disabled = false;
+        sendButton.disabled = !sdkReady || !requests.length;
         fileInput.disabled = false;
         requestSelect.disabled = requests.length === 0;
-        forgetKeyButton.disabled = false;
         clearHarButton.disabled = false;
         bodyInput.readOnly = false;
       };
       try {
-        td.addRecord('click_events', event, () => complete('td.addRecord accepted the click_events record.'), error => complete(`td.addRecord failed: ${error?.message || error}`));
+        td.addRecord(table, event, () => complete(`td.addRecord accepted the ${table} record.`), error => complete(`td.addRecord failed: ${error?.message || error}`));
       } catch (error) {
         complete(`td.addRecord failed: ${error.message}`);
       }
+    }
+
+    sendButton.addEventListener('click', () => {
+      if (!sendButton.disabled) sendRecord(bodyInput.value, requests[requestSelect.selectedIndex].table, result);
     });
   </script>
   <script type="text/javascript">
