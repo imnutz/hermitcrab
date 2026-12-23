@@ -28,7 +28,8 @@
     .key-row code { overflow-wrap: anywhere; font-size: 13px; }
     #write-key { flex: 1; min-width: 120px; width: 100px; font: 16px ui-monospace, monospace; }
     #quick-tests { display: grid; gap: 8px; }
-    #quick-tests button { text-align: left; margin: 0; min-height: 48px; }
+    #quick-tests a { display: block; min-height: 48px; padding: 12px; color: #165dce; border: 1px solid #cbd3de; border-radius: 7px; }
+    #quick-tests a[aria-disabled="true"] { opacity: .6; }
     .meta { margin-top: 8px; font-size: .82rem; }
     button { min-height: 42px; margin-top: 16px; padding: 9px 16px; border: 0; border-radius: 7px; background: #165dce; color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
     button:disabled { opacity: .6; cursor: wait; }
@@ -43,7 +44,7 @@
     <header class="intro">
       <h1>Ingestion request lab</h1>
       <p>CS-14550 · Send an Android captured event through the TD JS SDK.</p>
-      <div class="notice">The SDK loads from Treasure Data's CDN. The HAR stays in this browser and is saved locally until you clear it. Sending a record ingests event data to <code>ap03.records.in.treasuredata.com</code>.</div>
+      <div class="notice">The SDK loads from Treasure Data's CDN. The Android links include three captured HAR payloads. An imported HAR is saved in this browser until cleared. Sending a record ingests event data to <code>ap03.records.in.treasuredata.com</code>.</div>
     </header>
 
     <section>
@@ -74,8 +75,8 @@
 
     <section>
       <h2>3. Quick Android tests</h2>
-      <p class="meta">The first four 403 POSTs from the loaded HAR appear here. Each button replays the captured event through the SDK; sending it again creates another record in AP03. Payloads stay in this browser. HTTP status may be hidden by CORS or unsupported by the browser.</p>
-      <div id="quick-tests">Load a HAR containing 403 POSTs to AP03 to show test buttons.</div>
+      <p class="meta">The first three 403 POSTs from the loaded HAR appear here. Loading another HAR replaces these links. Each link replays its captured event through the SDK and creates another record in AP03. HTTP status may be hidden by CORS or unsupported by the browser.</p>
+      <div id="quick-tests"></div>
       <pre id="quick-result" aria-live="polite" style="white-space: pre-wrap; overflow-wrap: anywhere"></pre>
     </section>
 
@@ -149,7 +150,7 @@
         sdkStatus.textContent = 'Waiting for the SDK to be ready…';
         td.ready(() => {
           sdkReady = true;
-          quickButtons.forEach(button => { button.disabled = false; });
+          setQuickLinksDisabled(false);
           sendButton.disabled = fileInput.disabled || !requests[requestSelect.selectedIndex];
           sdkStatus.textContent = `SDK ready. Captured events will be sent with td.addRecord.${savedMessage}`;
         });
@@ -237,10 +238,10 @@
         requests = [];
         fileInput.value = '';
         requestSelect.replaceChildren(new Option('Load a HAR file first', ''));
+        renderQuickTests();
         bodyInput.value = '';
         result.textContent = '';
         quickResult.textContent = '';
-        renderQuickTests();
         summary.textContent = 'Saved HAR and current selection cleared from this browser.';
       } catch (error) {
         summary.textContent = `Could not clear saved HAR: ${error.message}`;
@@ -263,21 +264,25 @@
       sendButton.disabled = !sdkReady || !request;
     }
 
+    function setQuickLinksDisabled(disabled) {
+      quickButtons.forEach(link => {
+        link.setAttribute('aria-disabled', String(disabled));
+      });
+    }
+
     function renderQuickTests() {
       quickTests.replaceChildren();
       quickButtons.length = 0;
-      const presets = requests.filter(request => request.status === 403).slice(0, 4);
-      if (!presets.length) {
-        quickTests.textContent = 'Load a HAR with 403 POSTs to AP03 to show test buttons.';
-        return;
-      }
-      presets.forEach((preset, index) => {
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.disabled = !sdkReady;
+      requests.filter(request => request.status === 403).slice(0, 3).forEach((preset, index) => {
+        const button = document.createElement('a');
+        button.href = '#quick-result';
+        button.setAttribute('role', 'button');
+        button.setAttribute('aria-disabled', String(!sdkReady));
         button.textContent = `Send ${index + 1} · ${preset.table} · HAR #${preset.index} (403)`;
-        button.addEventListener('click', () => {
-          if (!button.disabled) sendRecord(preset.body, preset.table, quickResult);
+        button.addEventListener('click', event => {
+          event.preventDefault();
+          if (!sdkReady) quickResult.textContent = 'Initialize the SDK before sending a captured event.';
+          if (sdkReady && !sending && !resetSessionButton.disabled) sendRecord(preset.body, preset.table, quickResult);
         });
         quickButtons.push(button);
         quickTests.append(button);
@@ -362,7 +367,7 @@
         return;
       }
       sending = true;
-      quickButtons.forEach(button => { button.disabled = true; });
+      setQuickLinksDisabled(true);
       resetSessionButton.disabled = true;
       sendButton.disabled = true;
       fileInput.disabled = true;
@@ -393,7 +398,7 @@
         outcome = message;
         showResult();
         sending = false;
-        quickButtons.forEach(button => { button.disabled = !sdkReady; });
+        setQuickLinksDisabled(!sdkReady);
         resetSessionButton.disabled = false;
         sendButton.disabled = !sdkReady || !requests.length;
         fileInput.disabled = false;
@@ -408,6 +413,7 @@
       }
     }
 
+    renderQuickTests();
     sendButton.addEventListener('click', () => {
       if (!sendButton.disabled) sendRecord(bodyInput.value, requests[requestSelect.selectedIndex].table, result);
     });
